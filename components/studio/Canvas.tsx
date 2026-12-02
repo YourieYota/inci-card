@@ -2,11 +2,17 @@
 
 import React from 'react';
 import { Rnd } from 'react-rnd';
-import { QrCode, User, Image as ImageIcon } from 'lucide-react';
+import {
+  QrCode, User, Image as ImageIcon, Copy, Trash2,
+  AlignStartVertical, AlignCenterVertical, AlignEndVertical,
+  AlignStartHorizontal, AlignCenterHorizontal, AlignEndHorizontal,
+  AlignHorizontalDistributeCenter, AlignVerticalDistributeCenter,
+} from 'lucide-react';
 import IntaglioImage from './IntaglioImage';
 import BlendedImage from './BlendedImage';
 import AutoFitText from './AutoFitText';
 import { groupContainerStyle, groupChildStyle, lineBreakStyle } from './groupLayout';
+import { alignElements, distributeElements, duplicateElements, elementsInRect, withDescendants, type AlignMode } from './selectionActions';
 
 export interface StudioElement {
   id: string;
@@ -99,14 +105,87 @@ export default function Canvas({
   const dragStartPositions = React.useRef<Map<string, { x: number; y: number }>>(new Map());
   const [activeGuidelines, setActiveGuidelines] = React.useState<{ x?: number; y?: number }>({});
 
+  // Rubber-band selection: drag on an empty area (card or around it) to select every element it touches.
+  const artboardRef = React.useRef<HTMLDivElement>(null);
+  const [marquee, setMarquee] = React.useState<{ x: number; y: number; w: number; h: number } | null>(null);
+  const marqueeJustEnded = React.useRef(false);
+
+  const handleMarqueeStart = (e: React.MouseEvent) => {
+    marqueeJustEnded.current = false;
+    if (e.button !== 0 || !artboardRef.current || (e.target as HTMLElement).closest('.react-draggable')) return;
+    const box = artboardRef.current.getBoundingClientRect();
+    const toCard = (ev: { clientX: number; clientY: number }) => ({ x: (ev.clientX - box.left) / zoom, y: (ev.clientY - box.top) / zoom });
+    const start = toCard(e);
+    // Shift/Ctrl keeps the current selection and adds to it
+    const base = e.shiftKey || e.ctrlKey || e.metaKey ? selectedElementIds : [];
+    let moved = false;
+    const onMove = (ev: MouseEvent) => {
+      const p = toCard(ev);
+      if (!moved && Math.hypot(p.x - start.x, p.y - start.y) * zoom < 4) return;
+      moved = true;
+      const rect = { x: Math.min(start.x, p.x), y: Math.min(start.y, p.y), w: Math.abs(p.x - start.x), h: Math.abs(p.y - start.y) };
+      setMarquee(rect);
+      const ids = [...new Set([...base, ...elementsInRect(elements, rect)])];
+      onSelectElements(ids, ids[ids.length - 1] ?? null);
+    };
+    const onUp = () => {
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      setMarquee(null);
+      marqueeJustEnded.current = moved; // the click that follows must not clear the new selection
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  };
+
+  // Actions on a multi-selection
+  const topSelectedCount = elements.filter((el) => !el.parentId && selectedElementIds.includes(el.id)).length;
+  const align = (mode: AlignMode) => onChangeElements(alignElements(elements, selectedElementIds, mode), true);
+  const distribute = (axis: 'x' | 'y') => onChangeElements(distributeElements(elements, selectedElementIds, axis), true);
+  const duplicateSelection = () => {
+    const { elements: next, newIds } = duplicateElements(elements, selectedElementIds);
+    onChangeElements(next, true);
+    onSelectElements(newIds, newIds[newIds.length - 1] ?? null);
+  };
+  const deleteSelection = () => {
+    const gone = withDescendants(elements, selectedElementIds);
+    onChangeElements(elements.filter((el) => !gone.includes(el.id)), true);
+    onSelectElements([], null);
+  };
+  const barButton = 'p-1.5 rounded-lg text-neutral-600 dark:text-neutral-300 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-500/10 disabled:opacity-30 disabled:pointer-events-none';
+
+  // Id added to the selection by a Shift/Ctrl press (so it can be dragged along); the click that follows must keep it.
+  const addedOnPress = React.useRef<string | null>(null);
+  // The click fired at the end of a drag must not shrink the selection to the dragged element.
+  const dragMoved = React.useRef(false);
+
+  const handleSelectClick = (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const pressed = addedOnPress.current;
+    addedOnPress.current = null;
+    if (dragMoved.current) {
+      dragMoved.current = false;
+      return;
+    }
+    if (!(e.shiftKey || e.ctrlKey || e.metaKey)) return onSelectElements([id], id);
+    if (pressed === id) return;
+    // A press on a group child went through the group's drag handle and added the group: undo that.
+    const base = selectedElementIds.filter((i) => i !== pressed);
+    const ids = base.includes(id) ? base.filter((i) => i !== id) : [...base, id];
+    onSelectElements(ids, ids.includes(id) ? id : ids[ids.length - 1] ?? null);
+  };
+
   const handleDragStart = (elementId: string, e: any) => {
     let activeIds = [...selectedElementIds];
+    addedOnPress.current = null;
+    dragMoved.current = false;
     
     // If the dragged element is not already selected, select it (and deselect others unless modifier is held)
     if (!activeIds.includes(elementId)) {
       const isModifierPressed = e.shiftKey || e.ctrlKey || e.metaKey;
       if (isModifierPressed) {
         activeIds = [...activeIds, elementId];
+        addedOnPress.current = elementId;
         onSelectElements(activeIds, elementId);
       } else {
         activeIds = [elementId];
@@ -125,6 +204,7 @@ export default function Canvas({
   };
 
   const handleDrag = (draggedId: string, e: any, data: any) => {
+    dragMoved.current = true;
     const startPos = dragStartPositions.current.get(draggedId);
     if (!startPos) return;
 
@@ -444,23 +524,7 @@ export default function Canvas({
                 return (
                   <React.Fragment key={child.id}>
                     <div
-                      onClick={(e) => {
-                      e.stopPropagation();
-                      const isModifierPressed = e.shiftKey || e.ctrlKey || e.metaKey;
-                      let activeIds = [...selectedElementIds];
-                      if (isModifierPressed) {
-                        if (activeIds.includes(child.id)) {
-                          activeIds = activeIds.filter((id) => id !== child.id);
-                          const primaryId = activeIds.length > 0 ? activeIds[activeIds.length - 1] : null;
-                          onSelectElements(activeIds, primaryId);
-                        } else {
-                          activeIds = [...activeIds, child.id];
-                          onSelectElements(activeIds, child.id);
-                        }
-                      } else {
-                        onSelectElements([child.id], child.id);
-                      }
-                    }}
+                      onClick={(e: React.MouseEvent) => handleSelectClick(child.id, e)}
                     className={`relative pointer-events-auto transition-all ${
                       isChildSelected
                         ? isChildPrimary
@@ -488,13 +552,68 @@ export default function Canvas({
 
   return (
     <div
-      onClick={() => onSelectElements([], null)}
-      className="flex flex-col p-4 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-auto min-h-[480px] h-[calc(100vh-250px)] max-h-[85vh] w-full flex-1 transition-all duration-300"
+      onMouseDown={handleMarqueeStart}
+      onClick={() => {
+        if (marqueeJustEnded.current) {
+          marqueeJustEnded.current = false;
+          return;
+        }
+        onSelectElements([], null);
+      }}
+      className="select-none flex flex-col p-4 bg-neutral-50 dark:bg-neutral-900 border border-neutral-200 dark:border-neutral-800 rounded-2xl overflow-auto min-h-[480px] h-[calc(100vh-250px)] max-h-[85vh] w-full flex-1 transition-all duration-300"
     >
       <div className="m-auto flex flex-col items-center justify-center p-4 min-w-max min-h-max">
-        <span className="text-xs text-neutral-400 dark:text-neutral-500 mb-4 font-mono">
+        <span className="text-xs text-neutral-400 dark:text-neutral-500 mb-2 font-mono">
           Zone de travail ({width}x{height} px @ {Math.round(zoom * 100)}%)
         </span>
+
+        {/* Multi-selection actions (fixed height so the card does not jump) */}
+        <div
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className="h-9 mb-2 flex items-center justify-center"
+        >
+          {selectedElementIds.length > 1 ? (
+            <div className="flex items-center gap-0.5 px-1.5 py-1 rounded-xl bg-white dark:bg-neutral-800 border border-neutral-200 dark:border-neutral-700 shadow-sm">
+              <span className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 px-2">{selectedElementIds.length} sélectionnés</span>
+              {topSelectedCount > 1 && (
+                <>
+                  <span className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
+                  {([
+                    ['left', AlignStartVertical, 'Aligner à gauche'],
+                    ['hcenter', AlignCenterVertical, 'Centrer horizontalement'],
+                    ['right', AlignEndVertical, 'Aligner à droite'],
+                    ['top', AlignStartHorizontal, 'Aligner en haut'],
+                    ['vcenter', AlignCenterHorizontal, 'Centrer verticalement'],
+                    ['bottom', AlignEndHorizontal, 'Aligner en bas'],
+                  ] as const).map(([mode, Icon, label]) => (
+                    <button key={mode} type="button" title={label} aria-label={label} onClick={() => align(mode)} className={barButton}>
+                      <Icon className="w-4 h-4" />
+                    </button>
+                  ))}
+                  <span className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
+                  <button type="button" title="Répartir horizontalement (3 éléments min.)" aria-label="Répartir horizontalement" disabled={topSelectedCount < 3} onClick={() => distribute('x')} className={barButton}>
+                    <AlignHorizontalDistributeCenter className="w-4 h-4" />
+                  </button>
+                  <button type="button" title="Répartir verticalement (3 éléments min.)" aria-label="Répartir verticalement" disabled={topSelectedCount < 3} onClick={() => distribute('y')} className={barButton}>
+                    <AlignVerticalDistributeCenter className="w-4 h-4" />
+                  </button>
+                </>
+              )}
+              <span className="w-px h-5 bg-neutral-200 dark:bg-neutral-700 mx-1" />
+              <button type="button" title="Dupliquer la sélection" aria-label="Dupliquer la sélection" onClick={duplicateSelection} className={barButton}>
+                <Copy className="w-4 h-4" />
+              </button>
+              <button type="button" title="Supprimer la sélection" aria-label="Supprimer la sélection" onClick={deleteSelection} className="p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-500/10">
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <span className="text-[11px] text-neutral-400 dark:text-neutral-500">
+              Glissez sur une zone vide ou Maj/Ctrl + clic pour sélectionner plusieurs éléments
+            </span>
+          )}
+        </div>
 
         {/* Scaled viewport container */}
         <div
@@ -506,6 +625,7 @@ export default function Canvas({
           className="relative transition-all duration-200 shadow-2xl border border-neutral-300 dark:border-neutral-700 overflow-hidden"
         >
           <div
+            ref={artboardRef}
             style={{
               width: `${width}px`,
               height: `${height}px`,
@@ -519,6 +639,13 @@ export default function Canvas({
                 : ''
             } select-none`}
           >
+            {marquee && (
+              <div
+                className="absolute border border-indigo-500 bg-indigo-500/10 z-[9999] pointer-events-none"
+                style={{ left: marquee.x, top: marquee.y, width: marquee.w, height: marquee.h }}
+              />
+            )}
+
             {/* Guidelines */}
             {activeGuidelines.x !== undefined && (
               <div
@@ -614,23 +741,7 @@ export default function Canvas({
                     }}
                     bounds="parent"
                     scale={zoom} // Ensures dragging calculations scale correctly
-                    onClick={(e: any) => {
-                      e.stopPropagation();
-                      const isModifierPressed = e.shiftKey || e.ctrlKey || e.metaKey;
-                      let activeIds = [...selectedElementIds];
-                      if (isModifierPressed) {
-                        if (activeIds.includes(el.id)) {
-                          activeIds = activeIds.filter((id) => id !== el.id);
-                          const primaryId = activeIds.length > 0 ? activeIds[activeIds.length - 1] : null;
-                          onSelectElements(activeIds, primaryId);
-                        } else {
-                          activeIds = [...activeIds, el.id];
-                          onSelectElements(activeIds, el.id);
-                        }
-                      } else {
-                        onSelectElements([el.id], el.id);
-                      }
-                    }}
+                    onClick={(e: React.MouseEvent) => handleSelectClick(el.id, e)}
                     className="pointer-events-auto cursor-move flex items-center justify-center"
                     style={{
                       zIndex: isSelected ? 50 : 10,

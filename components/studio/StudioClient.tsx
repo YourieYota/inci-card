@@ -8,6 +8,7 @@ import Canvas, { StudioElement } from './Canvas';
 import { moveInGroup } from './groupLayout';
 import Toolbar from './Toolbar';
 import PropertiesPanel from './PropertiesPanel';
+import { withDescendants } from './selectionActions';
 import { getTemplate, saveTemplate, createCompany, getCompanyFields } from '@/app/actions/templates';
 import { getCardCategories, getCardFormats, getCardPhysicalTypes, getCardDocumentTypes } from '@/app/actions/cards';
 import { safeSetItem, safeGetItem, cleanTemplateForCache } from '@/lib/storage';
@@ -908,7 +909,8 @@ export default function StudioClient({
       if (e.key === 'Delete' || e.key === 'Backspace') {
         if (selectedElementIds.length > 0) {
           e.preventDefault();
-          const newElements = elements.filter((item) => !selectedElementIds.includes(item.id));
+          const gone = getFamilyIds(selectedElementIds); // a deleted group takes its children with it
+          const newElements = elements.filter((item) => !gone.includes(item.id));
           setElements(newElements);
           setSelectedElementIds([]);
           setSelectedElementId(null);
@@ -1220,7 +1222,7 @@ export default function StudioClient({
   };
 
   const handleDeleteElement = (id: string) => {
-    const idsToDelete = selectedElementIds.includes(id) ? selectedElementIds : [id];
+    const idsToDelete = withDescendants(elements, selectedElementIds.includes(id) ? selectedElementIds : [id]);
     const newElements = elements.filter((el) => !idsToDelete.includes(el.id));
     setElements(newElements);
     setSelectedElementIds([]);
