@@ -9,6 +9,7 @@ import {
 import JSZip from 'jszip';
 import { getEmployeesQrStatus, saveExternalQrCodesBatch, deleteExternalQrCode } from '@/app/actions/qrcodes';
 import { useToast } from '@/components/ui/Toast';
+import { useColumnPreferences } from '@/components/ui/useColumnPreferences';
 import { useConfirmDialog } from '@/components/ui/ConfirmDialog';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -107,80 +108,13 @@ export default function QrCodesClient({ initialCompanies, initialDocumentTypes }
   const [ignoreSpaces, setIgnoreSpaces] = useState(false);
 
   // ── Column Visibility & Ordering States
-  const [hiddenFields, setHiddenFields] = useState<string[]>([]);
-  const [customFieldOrder, setCustomFieldOrder] = useState<string[]>([]);
   const [showColumnDropdown, setShowColumnDropdown] = useState<boolean>(false);
 
   // ── Search & Sort States for Existing QR codes
   const [existingSearchTerm, setExistingSearchTerm] = useState<string>('');
-  const [existingSortField, setExistingSortField] = useState<string>('name');
-  const [existingSortDirection, setExistingSortDirection] = useState<'asc' | 'desc'>('asc');
-
-  // Sync column preferences from localStorage per company
-  useEffect(() => {
-    if (!companyId) {
-      setHiddenFields([]);
-      setCustomFieldOrder([]);
-      return;
-    }
-    try {
-      const savedHidden = localStorage.getItem(`qrCodes_hiddenFields_${companyId}`);
-      if (savedHidden) setHiddenFields(JSON.parse(savedHidden));
-      else setHiddenFields([]);
-
-      const savedOrder = localStorage.getItem(`qrCodes_fieldOrder_${companyId}`);
-      if (savedOrder) setCustomFieldOrder(JSON.parse(savedOrder));
-      else setCustomFieldOrder([]);
-    } catch (e) {
-      console.error("Error loading column preferences:", e);
-    }
-  }, [companyId]);
-
-  const toggleFieldVisibility = (key: string) => {
-    setHiddenFields((prev) => {
-      const updated = prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key];
-      if (companyId) {
-        try { localStorage.setItem(`qrCodes_hiddenFields_${companyId}`, JSON.stringify(updated)); } catch (e) {}
-      }
-      return updated;
-    });
-  };
-
-  const moveField = (key: string, direction: 'up' | 'down') => {
-    const currentList = [...orderedAllKeys];
-    const index = currentList.indexOf(key);
-    if (index === -1) return;
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= currentList.length) return;
-
-    const temp = currentList[index];
-    currentList[index] = currentList[targetIndex];
-    currentList[targetIndex] = temp;
-
-    setCustomFieldOrder(currentList);
-    if (companyId) {
-      try { localStorage.setItem(`qrCodes_fieldOrder_${companyId}`, JSON.stringify(currentList)); } catch (e) {}
-    }
-  };
-
-  const resetColumnPreferences = () => {
-    setHiddenFields([]);
-    setCustomFieldOrder([]);
-    if (companyId) {
-      try {
-        localStorage.removeItem(`qrCodes_hiddenFields_${companyId}`);
-        localStorage.removeItem(`qrCodes_fieldOrder_${companyId}`);
-      } catch (e) {}
-    }
-  };
 
   const handleExistingSort = (field: string) => {
-    if (existingSortField === field) {
-      setExistingSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setExistingSortField(field);
-      setExistingSortDirection('asc');
-    }
+    setSort(field, existingSortField === field && existingSortDirection === 'asc' ? 'desc' : 'asc');
   };
 
   // ─── Fetch employees when company changes ───────────────────────────────
@@ -359,18 +293,11 @@ export default function QrCodesClient({ initialCompanies, initialDocumentTypes }
     return Array.from(keysSet);
   }, [employees]);
 
-  const orderedAllKeys = React.useMemo(() => {
-    if (customFieldOrder.length === 0) return dynamicKeys;
-    const sorted = [...customFieldOrder.filter((k) => dynamicKeys.includes(k))];
-    dynamicKeys.forEach((k) => {
-      if (!sorted.includes(k)) sorted.push(k);
-    });
-    return sorted;
-  }, [dynamicKeys, customFieldOrder]);
-
-  const displayedDynamicKeys = React.useMemo(() => {
-    return orderedAllKeys.filter((key) => !hiddenFields.includes(key));
-  }, [orderedAllKeys, hiddenFields]);
+  // Column order/visibility and sort, remembered per company
+  const {
+    orderedAllKeys, displayedDynamicKeys, isHidden, toggleFieldVisibility, moveField, resetColumnPreferences,
+    sortField: existingSortField, sortDirection: existingSortDirection, setSort,
+  } = useColumnPreferences('qrCodes', companyId, dynamicKeys, { sortField: 'name' });
 
   const getDynField = (data: Record<string, any>, ...keys: string[]): string => {
     if (!data || typeof data !== 'object') return '';
@@ -895,7 +822,7 @@ export default function QrCodesClient({ initialCompanies, initialDocumentTypes }
                         </div>
                         <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
                           {orderedAllKeys.map((key, index) => {
-                            const isVisible = !hiddenFields.includes(key);
+                            const isVisible = !isHidden(key);
                             return (
                               <div
                                 key={key}

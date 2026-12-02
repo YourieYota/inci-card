@@ -27,7 +27,9 @@ import { useToast } from '@/components/ui/Toast';
 import { getCardDocumentTypes, getCardCategories } from '@/app/actions/cards';
 import { markAsPrinted } from '@/app/actions/batches';
 import Pagination from '@/components/ui/Pagination';
+import { useColumnPreferences } from '@/components/ui/useColumnPreferences';
 import EmployeePhoto from '@/components/employees/EmployeePhoto';
+import DynamicFieldFilters, { matchesDynamicFilters, useDynamicFieldValues, type DynamicFieldFilter } from '@/components/employees/DynamicFieldFilters';
 
 interface PrintQueueClientProps {
   initialCompanies: any[];
@@ -47,6 +49,8 @@ export default function PrintQueueClient({
   const [employees, setEmployees] = useState<any[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [fieldFilters, setFieldFilters] = useState<DynamicFieldFilter[]>([]);
+  const fieldValues = useDynamicFieldValues(employees);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabType>('ready');
@@ -64,77 +68,9 @@ export default function PrintQueueClient({
 
   // Pagination state
   const [currentPage, setCurrentPage] = useState<number>(1);
-  const [pageSize, setPageSize] = useState<number>(25);
 
   // Column visibility & ordering states
-  const [hiddenFields, setHiddenFields] = useState<string[]>([]);
-  const [customFieldOrder, setCustomFieldOrder] = useState<string[]>([]);
   const [showColumnDropdown, setShowColumnDropdown] = useState<boolean>(false);
-
-  // Sync hidden fields & ordering preferences from localStorage per company
-  useEffect(() => {
-    if (!selectedCompanyId) {
-      setHiddenFields([]);
-      setCustomFieldOrder([]);
-      return;
-    }
-    try {
-      const savedHidden = localStorage.getItem(`printQueue_hiddenFields_${selectedCompanyId}`);
-      if (savedHidden) setHiddenFields(JSON.parse(savedHidden));
-      else setHiddenFields([]);
-
-      const savedOrder = localStorage.getItem(`printQueue_fieldOrder_${selectedCompanyId}`);
-      if (savedOrder) setCustomFieldOrder(JSON.parse(savedOrder));
-      else setCustomFieldOrder([]);
-    } catch (e) {
-      console.error("Error loading column preferences:", e);
-    }
-  }, [selectedCompanyId]);
-
-  const toggleFieldVisibility = (key: string) => {
-    setHiddenFields((prev) => {
-      const updated = prev.includes(key)
-        ? prev.filter((k) => k !== key)
-        : [...prev, key];
-      if (selectedCompanyId) {
-        try {
-          localStorage.setItem(`printQueue_hiddenFields_${selectedCompanyId}`, JSON.stringify(updated));
-        } catch (e) {}
-      }
-      return updated;
-    });
-  };
-
-  const moveField = (key: string, direction: 'up' | 'down') => {
-    const currentList = [...orderedAllKeys];
-    const index = currentList.indexOf(key);
-    if (index === -1) return;
-    
-    const targetIndex = direction === 'up' ? index - 1 : index + 1;
-    if (targetIndex < 0 || targetIndex >= currentList.length) return;
-
-    const temp = currentList[index];
-    currentList[index] = currentList[targetIndex];
-    currentList[targetIndex] = temp;
-
-    setCustomFieldOrder(currentList);
-    if (selectedCompanyId) {
-      try {
-        localStorage.setItem(`printQueue_fieldOrder_${selectedCompanyId}`, JSON.stringify(currentList));
-      } catch (e) {}
-    }
-  };
-
-  const resetColumnPreferences = () => {
-    setHiddenFields([]);
-    setCustomFieldOrder([]);
-    if (selectedCompanyId) {
-      try {
-        localStorage.removeItem(`printQueue_hiddenFields_${selectedCompanyId}`);
-        localStorage.removeItem(`printQueue_fieldOrder_${selectedCompanyId}`);
-      } catch (e) {}
-    }
-  };
 
   // Load print queue when company changes
   useEffect(() => {
@@ -151,6 +87,7 @@ export default function PrintQueueClient({
 
     fetchQueue();
     setCurrentPage(1);
+    setFieldFilters([]);
   }, [selectedCompanyId]);
 
   // Fetch document types when company changes
@@ -184,10 +121,10 @@ export default function PrintQueueClient({
     setCurrentPage(1);
   }, [activeTab]);
 
-  // Reset page when search term changes
+  // Reset page when search term or field filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchTerm]);
+  }, [searchTerm, fieldFilters]);
 
   const fetchQueue = async () => {
     if (!selectedCompanyId) return;
@@ -295,32 +232,14 @@ export default function PrintQueueClient({
     return Array.from(keysSet);
   }, [employees]);
 
-  // All dynamic keys ordered according to user preference (customFieldOrder)
-  const orderedAllKeys = React.useMemo(() => {
-    if (customFieldOrder.length === 0) return dynamicKeys;
-    const sorted = [...customFieldOrder.filter((k) => dynamicKeys.includes(k))];
-    dynamicKeys.forEach((k) => {
-      if (!sorted.includes(k)) sorted.push(k);
-    });
-    return sorted;
-  }, [dynamicKeys, customFieldOrder]);
-
-  // Filtered keys to display in table according to hiddenFields and custom ordering
-  const displayedDynamicKeys = React.useMemo(() => {
-    return orderedAllKeys.filter((key) => !hiddenFields.includes(key));
-  }, [orderedAllKeys, hiddenFields]);
-
-  // Sorting States (identical to Delivery Batches logic)
-  const [sortField, setSortField] = useState<string>('name');
-  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('asc');
+  // Column order/visibility, sort and page size, remembered per company
+  const {
+    orderedAllKeys, displayedDynamicKeys, isHidden, toggleFieldVisibility, moveField, resetColumnPreferences,
+    sortField, sortDirection, setSort, pageSize, setPageSize,
+  } = useColumnPreferences('printQueue', selectedCompanyId, dynamicKeys, { sortField: 'name', pageSize: 25 });
 
   const handleSort = (field: string) => {
-    if (sortField === field) {
-      setSortDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'));
-    } else {
-      setSortField(field);
-      setSortDirection('asc');
-    }
+    setSort(field, sortField === field && sortDirection === 'asc' ? 'desc' : 'asc');
   };
 
   const getDynField = (data: Record<string, any>, ...keys: string[]): string => {
@@ -342,6 +261,7 @@ export default function PrintQueueClient({
 
   const filteredEmployees = React.useMemo(() => {
     let result = getActiveList().filter((emp) => {
+      if (!matchesDynamicFilters(emp, fieldFilters, fieldValues)) return false;
       const query = searchTerm.toLowerCase().trim();
       if (!query) return true;
 
@@ -401,7 +321,7 @@ export default function PrintQueueClient({
     }
 
     return result;
-  }, [employees, activeTab, selectedTemplateType, searchTerm, sortField, sortDirection]);
+  }, [employees, activeTab, selectedTemplateType, searchTerm, fieldFilters, fieldValues, sortField, sortDirection]);
 
   const toggleSelect = (id: string) => {
     setSelectedIds((prev) => 
@@ -726,7 +646,7 @@ export default function PrintQueueClient({
                           </div>
                           <div className="max-h-64 overflow-y-auto space-y-1 pr-1">
                             {orderedAllKeys.map((key, index) => {
-                              const isVisible = !hiddenFields.includes(key);
+                              const isVisible = !isHidden(key);
                               return (
                                 <div
                                   key={key}
@@ -791,6 +711,13 @@ export default function PrintQueueClient({
               </div>
             </div>
 
+            {/* DYNAMIC FIELD FILTERS (columns imported from Excel), same as the enrolment page */}
+            {fieldValues.size > 0 && (
+              <div className="px-5 py-3 border-b border-neutral-100 dark:border-neutral-800">
+                <DynamicFieldFilters filters={fieldFilters} onChange={setFieldFilters} fieldValues={fieldValues} />
+              </div>
+            )}
+
             {/* TABLE SECTION */}
             <div className="overflow-x-auto">
               {isLoading ? (
@@ -803,8 +730,8 @@ export default function PrintQueueClient({
                   <Printer className="w-12 h-12 text-neutral-300 dark:text-neutral-700 mb-3" />
                   <h3 className="text-sm font-bold text-neutral-800 dark:text-neutral-200">Aucun badge</h3>
                   <p className="text-xs text-neutral-400 dark:text-neutral-500 mt-1 max-w-sm">
-                    {searchTerm 
-                      ? "Aucun résultat ne correspond à votre recherche."
+                    {searchTerm || fieldFilters.some((f) => f.field && f.value.trim())
+                      ? "Aucun résultat ne correspond à votre recherche ou à vos filtres."
                       : "Il n'y a aucun employé répertorié sous cet onglet actuellement."}
                   </p>
                 </div>
