@@ -308,6 +308,25 @@ export default function WebcamModal({ employeeName, onSave, onClose }: WebcamMod
     }
   };
 
+  // --- Raccourci Espace : capturer en visée, valider en vérification ----------
+  const spaceAction = useRef<() => void>(() => {});
+  useEffect(() => {
+    spaceAction.current = () => {
+      if (state === 'liveview') handleCapture();
+      else if (state === 'preview' && capturedUrl && !isSaving && !isAnalyzing) handleSave();
+    };
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'Space' || e.repeat) return;
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      e.preventDefault(); // sinon Espace « clique » aussi le bouton qui a le focus
+      spaceAction.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
   // --- Réessayer après erreur -----------------------------------------------
   const handleRetry = async () => {
     setErrorMsg(null);
@@ -466,6 +485,7 @@ export default function WebcamModal({ employeeName, onSave, onClose }: WebcamMod
             }`}>
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             {isGlobalCompliant ? 'Valider (Conforme)' : 'Valider quand même'}
+            <kbd className="ml-1 px-1.5 py-0.5 rounded bg-white/20 text-[9px] font-mono">Espace</kbd>
           </button>
         </>
       );
@@ -497,7 +517,7 @@ export default function WebcamModal({ employeeName, onSave, onClose }: WebcamMod
           className="flex-1 flex items-center justify-center gap-2 py-2.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold shadow-sm transition">
           {state === 'capturing'
             ? <><Loader2 className="w-4 h-4 animate-spin" /> Capture…</>
-            : <><Camera className="w-4 h-4" /> Capturer</>}
+            : <><Camera className="w-4 h-4" /> Capturer <kbd className="ml-1 px-1.5 py-0.5 rounded bg-white/20 text-[9px] font-mono">Espace</kbd></>}
         </button>
       </>
     );
