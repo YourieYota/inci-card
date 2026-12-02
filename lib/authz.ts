@@ -4,7 +4,7 @@
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { SYSTEM_ROLES, type PermissionKey } from '@/lib/permissions';
+import { resolvePermissions, type PermissionKey } from '@/lib/permissions';
 
 export type AuthUser = { email: string; name?: string | null; role: string };
 
@@ -30,8 +30,7 @@ export async function requirePermission(...keys: PermissionKey[]): Promise<AuthU
   const user = await requireUser();
   if (user.role.toUpperCase() === 'ADMIN') return user;
   const dbRole = await prisma.customRole.findUnique({ where: { slug: user.role }, select: { permissions: true } });
-  // System roles may not be seeded yet: fall back to their built-in defaults.
-  const perms = (dbRole?.permissions ?? SYSTEM_ROLES.find(r => r.slug === user.role)?.permissions ?? {}) as Record<string, boolean>;
-  if (perms.system || keys.some(k => perms[k])) return user;
+  const perms = resolvePermissions(user.role, dbRole?.permissions);
+  if (keys.some(k => perms[k])) return user;
   throw new Error("Accès refusé : votre rôle n'a pas la permission nécessaire pour cette action.");
 }

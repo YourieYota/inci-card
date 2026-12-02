@@ -55,3 +55,12 @@ export const SYSTEM_ROLES = [
     },
   },
 ];
+
+// Effective permissions of a role: ADMIN (or a role granting `system`) gets everything; otherwise the
+// role's saved permissions, falling back to the built-in defaults of system roles not seeded yet.
+export function resolvePermissions(role: string | undefined, savedPermissions?: unknown): Record<string, boolean> {
+  const all = Object.fromEntries(PERMISSION_KEYS.map(p => [p.key, true]));
+  if ((role || '').toUpperCase() === 'ADMIN') return all;
+  const perms = (savedPermissions ?? SYSTEM_ROLES.find(r => r.slug === role)?.permissions ?? {}) as Record<string, boolean>;
+  return perms.system ? all : perms;
+}

@@ -10,19 +10,20 @@ import { signOut, useSession } from "next-auth/react";
 import { useState, useEffect } from "react";
 import { checkAndRunAutoBackupIfNeeded } from "@/app/actions/backup";
 import FieldModeBanner from "@/components/ui/FieldModeBanner";
+import { resolvePermissions } from "@/lib/permissions";
 
 const navigation = [
-  { name: "Dashboard",          href: "/dashboard",          icon: LayoutDashboard, roles: ['ADMIN', 'DESIGNER', 'OPERATEUR'] },
-  { name: "Entreprises",        href: "/dashboard/companies", icon: Users,           roles: ['ADMIN', 'DESIGNER', 'OPERATEUR'] },
-  { name: "Enrôlement",         href: "/dashboard/employees", icon: UserCheck,       roles: ['ADMIN', 'OPERATEUR'] },
-  { name: "File d'impression",  href: "/dashboard/print-queue", icon: Printer, roles: ['ADMIN', 'OPERATEUR'] },
-  { name: "Lots d'expédition",  href: "/dashboard/delivery-batches", icon: Package, roles: ['ADMIN', 'OPERATEUR'] },
-  { name: "QR Codes",            href: "/dashboard/qr-codes",         icon: QrCode,  roles: ['ADMIN', 'OPERATEUR'] },
-  { name: "Gestion Cartes",     href: "/dashboard/cards",     icon: CreditCard,      roles: ['ADMIN', 'DESIGNER'] },
-  { name: "Studio (Création)",  href: "/dashboard/studio",   icon: ImageIcon,       roles: ['ADMIN', 'DESIGNER'] },
-  { name: "Comptes",            href: "/dashboard/accounts", icon: UserCog,         roles: ['ADMIN'] },
-  { name: "Rôles & Permissions",href: "/dashboard/roles",    icon: Shield,          roles: ['ADMIN'] },
-  { name: "Paramètres",         href: "/settings",           icon: Settings,        roles: ['ADMIN', 'DESIGNER', 'OPERATEUR'] },
+  { name: "Dashboard",          href: "/dashboard",          icon: LayoutDashboard, perm: 'dashboard' },
+  { name: "Entreprises",        href: "/dashboard/companies", icon: Users,           perm: 'companies_view' },
+  { name: "Enrôlement",         href: "/dashboard/employees", icon: UserCheck,       perm: 'employees' },
+  { name: "File d'impression",  href: "/dashboard/print-queue", icon: Printer, perm: 'print' },
+  { name: "Lots d'expédition",  href: "/dashboard/delivery-batches", icon: Package, perm: 'print' },
+  { name: "QR Codes",            href: "/dashboard/qr-codes",         icon: QrCode,  perm: 'employees' },
+  { name: "Gestion Cartes",     href: "/dashboard/cards",     icon: CreditCard,      perm: 'studio' },
+  { name: "Studio (Création)",  href: "/dashboard/studio",   icon: ImageIcon,       perm: 'studio' },
+  { name: "Comptes",            href: "/dashboard/accounts", icon: UserCog,         perm: 'admin' },
+  { name: "Rôles & Permissions",href: "/dashboard/roles",    icon: Shield,          perm: 'admin' },
+  { name: "Paramètres",         href: "/settings",           icon: Settings,        perm: 'settings' },
 ];
 
 const ROLE_LABELS: Record<string, string> = {
@@ -38,14 +39,16 @@ const ROLE_COLORS: Record<string, string> = {
 };
 
 // --- Sidebar content (shared between desktop & mobile) ------------------------
-function SidebarContent({ pathname, role, name, isLoading, onClose }: {
+function SidebarContent({ pathname, role, permissions, name, isLoading, onClose }: {
   pathname: string;
   role: string;
+  permissions: Record<string, boolean>;
   name: string;
   isLoading: boolean;
   onClose?: () => void;
 }) {
-  const visibleLinks = navigation.filter(item => item.roles.includes(role));
+  const isAdmin = role.toUpperCase() === 'ADMIN';
+  const visibleLinks = navigation.filter(item => item.perm === 'admin' ? isAdmin : !!permissions[item.perm]);
   const initials = name ? name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() : '?';
 
   return (
@@ -181,7 +184,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     );
   }
 
-  const role = (session?.user as any)?.role || 'OPERATEUR';
+  const role = session?.user?.role || 'OPERATEUR';
+  // Older sessions may not carry permissions yet: fall back to the role's defaults.
+  const permissions = session?.user?.permissions ?? resolvePermissions(role);
   const name = session?.user?.name || '';
   const isLoading = false; // session is confirmed loaded at this point
 
@@ -190,7 +195,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
       {/* -- Desktop sidebar ------------------------------------------- */}
       <div className="w-64 bg-white dark:bg-[#111827] border-r border-slate-200/60 dark:border-slate-800/80 hidden md:flex flex-col h-full shadow-sm">
-        <SidebarContent pathname={pathname} role={role} name={name} isLoading={isLoading} />
+        <SidebarContent pathname={pathname} role={role} permissions={permissions} name={name} isLoading={isLoading} />
       </div>
 
       {/* -- Mobile overlay sidebar ------------------------------------ */}
@@ -206,6 +211,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <SidebarContent
               pathname={pathname}
               role={role}
+              permissions={permissions}
               name={name}
               isLoading={isLoading}
               onClose={() => setMobileOpen(false)}
