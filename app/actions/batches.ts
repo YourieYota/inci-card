@@ -1,4 +1,5 @@
 'use server';
+import { requirePermission, requireUser } from '@/lib/authz';
 
 import { prisma } from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
@@ -7,6 +8,7 @@ import { authOptions } from '@/lib/auth';
 import { assertNotFieldMode } from '@/lib/fieldMode';
 
 export async function getDeliveryBatches(companyId?: string) {
+  await requireUser();
   try {
     const where = companyId ? { companyId } : {};
     return await prisma.deliveryBatch.findMany({
@@ -28,6 +30,7 @@ export async function getDeliveryBatches(companyId?: string) {
 }
 
 export async function createDeliveryBatch({ companyId, employeeIds, cardDocumentTypeSlug }: { companyId: string, employeeIds: string[], cardDocumentTypeSlug?: string }) {
+  await requirePermission('employees', 'print');
   await assertNotFieldMode("La création d'un lot d'expédition");
   if (!employeeIds.length) throw new Error('Aucun employé sélectionné');
   
@@ -63,6 +66,7 @@ export async function createDeliveryBatch({ companyId, employeeIds, cardDocument
 }
 
 export async function updateBatchStatus(batchId: string, status: string) {
+  await requirePermission('employees', 'print');
   try {
     const data: any = { status };
     if (status === 'EN_TRANSIT') {
@@ -85,6 +89,7 @@ export async function updateBatchStatus(batchId: string, status: string) {
 }
 
 export async function getPrintQueue(companyId?: string) {
+  await requireUser();
   try {
     // A card is ready to print if it has a photo, status is PHOTO_VALIDEE or REIMPRESSION,
     // and the badge is not blocked
@@ -113,6 +118,7 @@ export async function getPrintQueue(companyId?: string) {
 }
 
 export async function markAsPrinted(employeeIds: string[], templateType?: string, categoryId?: string, physicalTypeId?: string) {
+  await requirePermission('employees', 'print');
   if (!employeeIds.length) return;
   try {
     // Use the new confirmPrint workflow if available
@@ -133,6 +139,7 @@ export async function markAsPrinted(employeeIds: string[], templateType?: string
 }
 
 export async function getUnassignedPrintedEmployees(companyId: string) {
+  await requireUser();
   try {
     const employees = await prisma.employee.findMany({
       where: {
@@ -180,6 +187,7 @@ export async function getUnassignedPrintedEmployees(companyId: string) {
 }
 
 export async function getBatchEmployees(batchId: string) {
+  await requireUser();
   try {
     return await prisma.employee.findMany({
       where: { deliveryBatchId: batchId },
@@ -207,6 +215,7 @@ export async function getBatchEmployees(batchId: string) {
 }
 
 export async function deleteDeliveryBatch(batchId: string) {
+  await requirePermission('employees', 'print');
   try {
     await prisma.deliveryBatch.delete({
       where: { id: batchId }
@@ -219,6 +228,7 @@ export async function deleteDeliveryBatch(batchId: string) {
 }
 
 export async function updateDeliveryBatch(batchId: string, customBatchNumber: string, employeeIds: string[], cardDocumentTypeSlug?: string) {
+  await requirePermission('employees', 'print');
   await assertNotFieldMode("La modification d'un lot d'expédition");
   if (!employeeIds.length) throw new Error('Aucun employé sélectionné');
   
@@ -260,6 +270,7 @@ export async function uploadDeliveryBatchProof(
   proofName: string,
   proofType: string
 ) {
+  await requirePermission('employees', 'print');
   try {
     const batch = await prisma.deliveryBatch.update({
       where: { id: batchId },

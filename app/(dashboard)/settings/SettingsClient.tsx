@@ -222,7 +222,7 @@ export default function SettingsClient({ initialUser }: SettingsClientProps) {
       setIsExecutingNow(true);
       setMessage(null);
       try {
-        const res = await executeAutoBackupNow(pass, true);
+        const res = await executeAutoBackupNow(pass);
         if (res.success) {
           setMessage({ type: 'success', text: `Sauvegarde automatique créée (${res.filename}) !` });
           loadAutoBackupData();
@@ -248,9 +248,9 @@ export default function SettingsClient({ initialUser }: SettingsClientProps) {
     });
   };
 
-  const handleDownloadServerBackup = async (filename: string) => {
-    try {
-      const res = await readLocalServerBackup(filename);
+  const handleDownloadServerBackup = (filename: string) => {
+    requestAdminAuth(`Télécharger la sauvegarde serveur "${filename}"`, async (pass) => {
+      const res = await readLocalServerBackup(filename, pass);
       if (res.success && res.jsonString) {
         const blob = new Blob([res.jsonString], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -262,11 +262,9 @@ export default function SettingsClient({ initialUser }: SettingsClientProps) {
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
       } else {
-        alert(res.error || 'Erreur lors du téléchargement');
+        throw new Error(res.error || 'Erreur lors du téléchargement');
       }
-    } catch (e: any) {
-      alert(e.message);
-    }
+    });
   };
 
   const handleRestoreServerBackup = (filename: string) => {

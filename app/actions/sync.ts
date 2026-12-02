@@ -1,4 +1,5 @@
 'use server';
+import { requireUser } from '@/lib/authz';
 
 import { prisma } from '@/lib/prisma';
 import { createCompany, saveTemplate } from '@/app/actions/templates';
@@ -16,6 +17,7 @@ import { createRole, updateRole, deleteRole } from '@/app/actions/roles';
 import { adminCreateUser, adminUpdateUser, adminDeleteUser } from '@/app/actions/users';
 
 export async function syncOfflineMutations(mutations: any[]) {
+  await requireUser();
   const companyIdMap: Record<string, string> = {};
   const roleIdMap: Record<string, string> = {};
   const userIdMap: Record<string, string> = {};

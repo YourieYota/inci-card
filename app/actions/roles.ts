@@ -3,48 +3,8 @@
 import { prisma } from '@/lib/prisma';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
-import { PERMISSION_KEYS } from '@/lib/permissions';
+import { PERMISSION_KEYS, SYSTEM_ROLES } from '@/lib/permissions';
 import { revalidatePath } from 'next/cache';
-
-// --- System roles default permissions -----------------------------------------
-const SYSTEM_ROLES = [
-  {
-    name: 'Administrateur',
-    slug: 'ADMIN',
-    description: 'Contrôle total sur toutes les fonctionnalités du système.',
-    color: '#f43f5e',
-    isSystem: true,
-    permissions: {
-      dashboard: true, companies_view: true, companies_manage: true,
-      employees: true, print: true, studio: true, settings: true,
-      accounts: true, roles: true, system: true,
-    },
-  },
-  {
-    name: 'Designer',
-    slug: 'DESIGNER',
-    description: 'Accès au studio de création de modèles de badges.',
-    color: '#6366f1',
-    isSystem: true,
-    permissions: {
-      dashboard: true, companies_view: true, companies_manage: true,
-      employees: false, print: false, studio: true, settings: true,
-      accounts: false, roles: false, system: false,
-    },
-  },
-  {
-    name: 'Opérateur',
-    slug: 'OPERATEUR',
-    description: "Accès à l'enrôlement et à l'impression des badges.",
-    color: '#64748b',
-    isSystem: true,
-    permissions: {
-      dashboard: true, companies_view: true, companies_manage: false,
-      employees: true, print: true, studio: false, settings: true,
-      accounts: false, roles: false, system: false,
-    },
-  },
-];
 
 // --- Ensure system roles exist in DB -----------------------------------------
 async function ensureSystemRoles() {

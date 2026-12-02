@@ -58,11 +58,13 @@ export const authOptions: NextAuthOptions = {
             where: { id: token.sub },
             select: { role: true, name: true, email: true }
           });
-          if (dbUser) {
-            token.role = dbUser.role;
-            token.name = dbUser.name;
-            token.email = dbUser.email;
+          if (!dbUser) {
+            // Account deleted: drop the session instead of keeping its old role until expiry.
+            return {};
           }
+          token.role = dbUser.role;
+          token.name = dbUser.name;
+          token.email = dbUser.email;
         } catch (err) {
           console.warn("Database offline during jwt verification, retaining current session token:", err);
         }

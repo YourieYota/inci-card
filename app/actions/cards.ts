@@ -1,4 +1,5 @@
 'use server';
+import { requirePermission, requireUser } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
@@ -22,6 +23,7 @@ async function ensureDefaultFormat() {
 }
 
 export async function getCardFormats(companyId?: string | null) {
+  await requireUser();
   try {
     await ensureDefaultFormat();
     return await prisma.cardFormat.findMany({
@@ -46,6 +48,7 @@ export async function createCardFormat(data: {
   unit: string;
   companyId?: string | null;
 }) {
+  await requirePermission('studio');
   try {
     const result = await prisma.cardFormat.create({
       data: {
@@ -68,6 +71,7 @@ export async function createCardFormat(data: {
 }
 
 export async function deleteCardFormat(id: string) {
+  await requirePermission('studio');
   try {
     const categoriesCount = await prisma.cardCategory.count({
       where: { formatId: id },
@@ -89,6 +93,7 @@ export async function deleteCardFormat(id: string) {
 }
 
 export async function getCardCategories(companyId?: string | null) {
+  await requireUser();
   try {
     const categories = await prisma.cardCategory.findMany({
       where: {
@@ -129,6 +134,7 @@ export async function createCardCategory(data: {
   documentTypeSlug?: string | null;
   cardCode?: string | null;
 }) {
+  await requirePermission('studio');
   try {
     const slug = data.name
       .toLowerCase()
@@ -186,6 +192,7 @@ export async function updateCardCategory(id: string, data: {
   documentTypeSlug?: string | null;
   cardCode?: string | null;
 }) {
+  await requirePermission('studio');
   try {
     const slug = data.name
       .toLowerCase()
@@ -232,6 +239,7 @@ export async function updateCardCategory(id: string, data: {
 }
 
 export async function deleteCardCategory(id: string) {
+  await requirePermission('studio');
   try {
     const result = await prisma.cardCategory.delete({
       where: { id },
@@ -245,6 +253,7 @@ export async function deleteCardCategory(id: string) {
 }
 
 export async function getCardPhysicalTypes(companyId?: string | null) {
+  await requireUser();
   try {
     return await prisma.cardPhysicalType.findMany({
       where: {
@@ -267,6 +276,7 @@ export async function createCardPhysicalType(data: {
   cardCode: string;
   companyId?: string | null;
 }) {
+  await requirePermission('studio');
   try {
     const slug = data.name
       .toLowerCase()
@@ -296,6 +306,7 @@ export async function createCardPhysicalType(data: {
 }
 
 export async function deleteCardPhysicalType(id: string) {
+  await requirePermission('studio');
   try {
     const result = await prisma.cardPhysicalType.delete({
       where: { id },
@@ -309,6 +320,7 @@ export async function deleteCardPhysicalType(id: string) {
 }
 
 export async function getCardDocumentTypes(companyId?: string | null) {
+  await requireUser();
   try {
     const customTypes = await prisma.cardDocumentType.findMany({
       where: {
@@ -363,6 +375,7 @@ export async function createCardDocumentType(data: {
   cardCode?: string;
   companyId?: string | null;
 }) {
+  await requirePermission('studio');
   try {
     const slug = data.name
       .toUpperCase()
@@ -397,6 +410,7 @@ export async function createCardDocumentType(data: {
 }
 
 export async function deleteCardDocumentType(id: string) {
+  await requirePermission('studio');
   try {
     if (id.startsWith('SYSTEM_')) {
       throw new Error('Les types de documents système ne peuvent pas être supprimés.');
@@ -430,6 +444,7 @@ export async function deleteCardDocumentType(id: string) {
 }
 
 export async function getCompanyTemplates(companyId: string) {
+  await requireUser();
   try {
     return await prisma.cardTemplate.findMany({
       where: { companyId },

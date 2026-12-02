@@ -16,8 +16,8 @@ export async function proxy(request: NextRequest) {
     secret: process.env.NEXTAUTH_SECRET,
   });
 
-  // If no valid token, redirect to login
-  if (!token) {
+  // If no valid token (or one emptied because the account was deleted), redirect to login
+  if (!token?.sub) {
     const loginUrl = new URL('/login', request.url);
     loginUrl.searchParams.set('callbackUrl', pathname);
     return NextResponse.redirect(loginUrl);
@@ -56,5 +56,6 @@ export const config = {
     '/settings/:path*',
     '/receipt/:path*',
     '/api/upload/:path*',
+    '/api/remove-bg/:path*',
   ],
 };

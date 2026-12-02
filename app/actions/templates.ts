@@ -1,4 +1,5 @@
 'use server';
+import { requirePermission, requireUser } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
@@ -6,6 +7,7 @@ import { assertNotFieldMode } from '@/lib/fieldMode';
 
 
 export async function getCompanies() {
+  await requireUser();
   try {
     return await prisma.company.findMany({
       orderBy: { name: 'asc' },
@@ -17,6 +19,7 @@ export async function getCompanies() {
 }
 
 export async function getCompaniesWithCounts() {
+  await requireUser();
   try {
     const result = await prisma.company.findMany({
       include: {
@@ -52,6 +55,7 @@ export async function createCompany(
   protectAppModified?: boolean,
   defaultCategories?: { globalId: string, cardCode: string }[]
 ) {
+  await requirePermission('companies_manage');
   try {
     const result = await prisma.company.create({
       data: { 
@@ -103,6 +107,7 @@ export async function updateCompany(
   protectAppModified?: boolean,
   defaultCategories?: { globalId: string, cardCode: string }[]
 ) {
+  await requirePermission('companies_manage');
   try {
     await prisma.company.update({
       where: { id: companyId },
@@ -193,6 +198,7 @@ export async function updateCompany(
 }
 
 export async function getTemplate(companyId: string, type: string, categoryId?: string | null) {
+  await requireUser();
   try {
     return await prisma.cardTemplate.findFirst({
       where: {
@@ -224,6 +230,7 @@ export async function saveTemplate({
   backgroundUrl?: string;
   layoutConfig: any;
 }) {
+  await requirePermission('studio');
   try {
     let cleanCategoryId = categoryId || null;
 
@@ -304,6 +311,7 @@ export async function saveTemplate({
 }
 
 export async function getCompanyFields(companyId: string): Promise<string[]> {
+  await requireUser();
   try {
     const employees = await prisma.employee.findMany({
       where: { companyId },
@@ -345,6 +353,7 @@ export async function getCompanyFields(companyId: string): Promise<string[]> {
 }
 
 export async function deleteCompany(companyId: string) {
+  await requirePermission('companies_manage');
   try {
     const company = await prisma.company.findUnique({
       where: { id: companyId },
@@ -371,6 +380,7 @@ export async function deleteCompany(companyId: string) {
 }
 
 export async function toggleCompanyLock(companyId: string, isLocked: boolean) {
+  await requirePermission('companies_manage');
   try {
     const result = await prisma.company.update({
       where: { id: companyId },
@@ -420,6 +430,7 @@ export interface CompanyFieldUsage {
 }
 
 export async function getCompanyFieldUsage(companyId: string): Promise<CompanyFieldUsage[]> {
+  await requireUser();
   try {
     const [employees, templates] = await Promise.all([
       prisma.employee.findMany({
@@ -476,6 +487,7 @@ export async function getCompanyFieldUsage(companyId: string): Promise<CompanyFi
 }
 
 export async function removeCompanyField(companyId: string, fieldKey: string) {
+  await requirePermission('companies_manage');
   await assertNotFieldMode('La suppression d\'un champ');
 
   const norm = normalizeFieldKey(fieldKey || '');

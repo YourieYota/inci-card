@@ -1,15 +1,26 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { removeBackground } from '@imgly/background-removal-node';
+import { requireUser } from '@/lib/authz';
 
 export const dynamic = 'force-dynamic';
 
 export async function POST(request: NextRequest) {
   try {
+    await requireUser();
+  } catch {
+    return NextResponse.json({ error: 'Non autorisé' }, { status: 401 });
+  }
+  try {
     const { imageUrl, imageData } = await request.json();
     const sourceImage = imageUrl || imageData;
 
-    if (!sourceImage) {
+    if (typeof sourceImage !== 'string' || !sourceImage) {
       return NextResponse.json({ error: 'No image provided' }, { status: 400 });
+    }
+    // Only inline images or files of this site: fetching caller-supplied URLs would let anyone
+    // make the server request internal addresses (SSRF).
+    if (!sourceImage.startsWith('data:image/') && !(sourceImage.startsWith('/') && !sourceImage.startsWith('//'))) {
+      return NextResponse.json({ error: "Source d'image non autorisée" }, { status: 400 });
     }
 
     console.log(`[remove-bg] Processing image: ${sourceImage.slice(0, 60)}...`);

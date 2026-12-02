@@ -1,4 +1,5 @@
 'use server';
+import { requireUser } from '@/lib/authz';
 
 import { prisma } from '@/lib/prisma';
 import { verifyAdminAndPassword } from '@/app/actions/backup';
@@ -8,6 +9,7 @@ import { buildFieldKitSql } from '@/lib/fieldKit';
 // Kit terrain : voir lib/fieldKit.ts
 
 export async function getKitCompanies() {
+  await requireUser();
   const companies = await prisma.company.findMany({
     select: { id: true, name: true, _count: { select: { employees: true } } },
     orderBy: { name: 'asc' },
@@ -37,6 +39,7 @@ export async function exportFieldKit(companyIds: string[], passwordConfirm: stri
 
 // Informations du kit installé sur ce PC terrain (null sur le serveur principal)
 export async function getInstalledFieldKit() {
+  await requireUser();
   const state = await getFieldModeState();
   if (!state.enabled) return null;
   try {

@@ -9,6 +9,7 @@ import { authOptions } from '@/lib/auth';
 import bcrypt from 'bcrypt';
 import { assertNotFieldMode } from '@/lib/fieldMode';
 import { generateTableInserts } from '@/lib/sqlDump';
+import { requireAdmin, requireUser } from '@/lib/authz';
 
 export async function verifyAdminAndPassword(passwordConfirm?: string) {
   const session = await getServerSession(authOptions);
@@ -118,6 +119,7 @@ function getConfigFile(): string {
 }
 
 export async function getDatabaseStats() {
+  await requireAdmin();
   try {
     const [companiesCount, employeesCount, templatesCount, batchesCount, usersCount] = await Promise.all([
       prisma.company.count(),
@@ -143,11 +145,18 @@ export async function getDatabaseStats() {
   }
 }
 
-export async function exportDatabaseBackup(passwordConfirm?: string, isSystemAutoBackup: boolean = false) {
+export async function exportDatabaseBackup(passwordConfirm?: string) {
   try {
-    if (!isSystemAutoBackup) {
-      await verifyAdminAndPassword(passwordConfirm);
-    }
+    await verifyAdminAndPassword(passwordConfirm);
+  } catch (error: any) {
+    return { success: false as const, error: error.message as string };
+  }
+  return buildJsonBackup(false);
+}
+
+// Not exported: a 'use server' export is callable by anyone, so the auth-free path stays internal.
+async function buildJsonBackup(isSystemAutoBackup: boolean) {
+  try {
 
     const [
       companies,
@@ -305,11 +314,18 @@ export async function uploadAndRestoreBackup(formData: FormData) {
   }
 }
 
-export async function exportDatabaseSql(passwordConfirm?: string, isSystemAutoBackup: boolean = false) {
+export async function exportDatabaseSql(passwordConfirm?: string) {
   try {
-    if (!isSystemAutoBackup) {
-      await verifyAdminAndPassword(passwordConfirm);
-    }
+    await verifyAdminAndPassword(passwordConfirm);
+  } catch (error: any) {
+    return { success: false as const, error: error.message as string };
+  }
+  return buildSqlBackup('inci-card-dump');
+}
+
+// Automatic dumps use their own prefix so the rotation never deletes manual dumps.
+async function buildSqlBackup(filenamePrefix: 'inci-card-dump' | 'inci-card-autodump') {
+  try {
     ensureBackupDir();
 
     const [
@@ -364,7 +380,7 @@ export async function exportDatabaseSql(passwordConfirm?: string, isSystemAutoBa
     const primaryDir = ensureBackupDir();
 
     const formattedDate = nowIso.replace(/[:.]/g, '-').slice(0, 19);
-    const filename = `inci-card-dump-${formattedDate}.sql`;
+    const filename = `${filenamePrefix}-${formattedDate}.sql`;
 
     try {
       const filePath = path.join(primaryDir, filename);
@@ -479,6 +495,11 @@ export async function restoreDatabaseBackup(backupJsonData: any, passwordConfirm
 // ─── Automated Backup Server Actions ─────────────────────────────────────────
 
 export async function getAutoBackupConfig(): Promise<AutoBackupConfig> {
+  await requireAdmin();
+  return readAutoBackupConfig();
+}
+
+async function readAutoBackupConfig(): Promise<AutoBackupConfig> {
   try {
     ensureBackupDir();
     const configFile = getConfigFile();
@@ -494,13 +515,24 @@ export async function getAutoBackupConfig(): Promise<AutoBackupConfig> {
 
 export async function saveAutoBackupConfig(newConfig: Partial<AutoBackupConfig>, passwordConfirm?: string) {
   try {
+    await requireAdmin();
     if (passwordConfirm !== undefined) {
       await verifyAdminAndPassword(passwordConfirm);
     }
+    return writeAutoBackupConfig(newConfig);
+  } catch (e: any) {
+    console.error('Error saving auto backup config:', e);
+    return { success: false, error: e.message || 'Impossible de sauvegarder la configuration' };
+  }
+}
+
+async function writeAutoBackupConfig(newConfig: Partial<AutoBackupConfig>) {
+  try {
     ensureBackupDir();
     const configFile = getConfigFile();
-    const current = await getAutoBackupConfig();
+    const current = await readAutoBackupConfig();
     const updated = { ...current, ...newConfig };
+    updated.maxBackups = Math.max(1, Math.floor(Number(updated.maxBackups) || DEFAULT_CONFIG.maxBackups));
     fs.writeFileSync(configFile, JSON.stringify(updated, null, 2), 'utf-8');
     return { success: true, config: updated };
   } catch (e: any) {
@@ -510,6 +542,11 @@ export async function saveAutoBackupConfig(newConfig: Partial<AutoBackupConfig>,
 }
 
 export async function listLocalServerBackups() {
+  await requireAdmin();
+  return listBackupFiles();
+}
+
+async function listBackupFiles() {
   try {
     const backupDir = ensureBackupDir();
     const map = new Map<string, { filename: string; sizeBytes: number; createdAt: string; modifiedAt: string; path: string }>();
@@ -704,8 +741,9 @@ export async function restoreDatabaseFromSql(sqlContent: string, passwordConfirm
   }
 }
 
-export async function readLocalServerBackup(filename: string) {
+export async function readLocalServerBackup(filename: string, passwordConfirm?: string) {
   try {
+    await verifyAdminAndPassword(passwordConfirm);
     const backupDir = ensureBackupDir();
     const safeFilename = path.basename(filename);
     let filePath = path.join(backupDir, safeFilename);
@@ -729,20 +767,29 @@ export async function readLocalServerBackup(filename: string) {
   }
 }
 
-export async function executeAutoBackupNow(passwordConfirm?: string, isManualTrigger: boolean = false) {
+export async function executeAutoBackupNow(passwordConfirm?: string) {
   try {
-    if (isManualTrigger) {
-      await verifyAdminAndPassword(passwordConfirm);
-    }
+    await verifyAdminAndPassword(passwordConfirm);
+  } catch (e: any) {
+    return { success: false, error: e.message as string };
+  }
+  return runAutoBackup();
+}
+
+const isAutoBackupFile = (filename: string) =>
+  filename.startsWith('inci-card-autobackup-') || filename.startsWith('inci-card-autodump-');
+
+async function runAutoBackup() {
+  try {
     const backupDir = ensureBackupDir();
-    const config = await getAutoBackupConfig();
+    const config = await readAutoBackupConfig();
     const targetFormat = config.format || 'both';
 
     let lastCreatedFilename = '';
 
     // 1. JSON Auto Backup
     if (targetFormat === 'json' || targetFormat === 'both') {
-      const exportRes = await exportDatabaseBackup(passwordConfirm, true);
+      const exportRes = await buildJsonBackup(true);
       if (exportRes.success && exportRes.jsonString) {
         const now = new Date();
         const filename = config.rotationStrategy === 'overwrite_latest'
@@ -762,20 +809,21 @@ export async function executeAutoBackupNow(passwordConfirm?: string, isManualTri
 
     // 2. SQL Auto Backup
     if (targetFormat === 'sql' || targetFormat === 'both') {
-      const sqlRes = await exportDatabaseSql(passwordConfirm, true);
+      const sqlRes = await buildSqlBackup('inci-card-autodump');
       if (sqlRes.success && sqlRes.filename) {
         lastCreatedFilename = sqlRes.filename;
       }
     }
 
     // Update last backup timestamp
-    await saveAutoBackupConfig({ lastBackupAt: new Date().toISOString() });
+    await writeAutoBackupConfig({ lastBackupAt: new Date().toISOString() });
 
     // Apply Retention policy if delete_oldest strategy
     if (config.rotationStrategy === 'delete_oldest' && config.maxBackups > 0) {
-      const allFilesRes = await listLocalServerBackups();
+      const allFilesRes = await listBackupFiles();
       if (allFilesRes.success && allFilesRes.files) {
-        const files = allFilesRes.files;
+        // Rotate automatic backups only: manual and pre-sync backups are never deleted here.
+        const files = allFilesRes.files.filter(f => isAutoBackupFile(f.filename));
         if (files.length > config.maxBackups) {
           const oldestFirst = [...files].sort(
             (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
@@ -808,7 +856,8 @@ export async function executeAutoBackupNow(passwordConfirm?: string, isManualTri
 
 export async function checkAndRunAutoBackupIfNeeded() {
   try {
-    const config = await getAutoBackupConfig();
+    await requireUser();
+    const config = await readAutoBackupConfig();
     if (!config.enabled) return { success: true, executed: false, reason: 'Disabled' };
 
     const last = config.lastBackupAt ? new Date(config.lastBackupAt).getTime() : 0;
@@ -822,7 +871,7 @@ export async function checkAndRunAutoBackupIfNeeded() {
     else if (config.interval === 'monthly') thresholdHours = 24 * 30;
 
     if (diffHours >= thresholdHours) {
-      const res = await executeAutoBackupNow();
+      const res = await runAutoBackup();
       return { success: true, executed: true, result: res };
     }
 

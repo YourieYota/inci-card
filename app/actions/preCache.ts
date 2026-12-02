@@ -1,4 +1,5 @@
 'use server';
+import { requireUser } from '@/lib/authz';
 
 import { prisma } from '@/lib/prisma';
 import { getCompaniesWithCounts } from '@/app/actions/templates';
@@ -6,6 +7,7 @@ import { getRoles } from '@/app/actions/roles';
 import { getUsers } from '@/app/actions/users';
 
 export async function fetchAllPreCacheData() {
+  await requireUser();
   try {
     const [companies, roles, users] = await Promise.all([
       getCompaniesWithCounts(),

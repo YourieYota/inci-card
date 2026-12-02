@@ -1,4 +1,5 @@
 'use server';
+import { requireAdmin, requirePermission, requireUser } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
@@ -64,6 +65,7 @@ async function generateEnrollmentNumber(companyId: string): Promise<string | nul
 }
 
 export async function getEmployees(companyId: string) {
+  await requireUser();
   try {
     const list = await prisma.employee.findMany({
       where: { companyId },
@@ -98,6 +100,7 @@ export async function getEmployees(companyId: string) {
 }
 
 export async function getEmployeePhoto(employeeId: string) {
+  await requireUser();
   try {
     const emp = await prisma.employee.findUnique({
       where: { id: employeeId },
@@ -121,6 +124,7 @@ export async function importEmployees({
   rows: any[];
   isModificationOnly?: boolean;
 }) {
+  await requirePermission('employees');
   try {
     const session = await getSafeSession();
     const operatorName = session?.user?.name || session?.user?.email || "Système";
@@ -507,6 +511,7 @@ export async function importEmployees({
 }
 
 export async function updateEmployeeStatus(employeeId: string, status: string) {
+  await requirePermission('employees', 'print');
   if (status === 'IMPRIME' || status === 'REIMPRIME') await assertNotFieldMode("L'impression");
   try {
     const session = await getSafeSession();
@@ -546,6 +551,7 @@ export async function updateEmployeeStatus(employeeId: string, status: string) {
 }
 
 export async function bulkUpdateEmployeeStatus(employeeIds: string[], status: string) {
+  await requirePermission('employees', 'print');
   if (status === 'IMPRIME' || status === 'REIMPRIME') await assertNotFieldMode("L'impression");
   try {
     const session = await getSafeSession();
@@ -596,6 +602,7 @@ export async function bulkUpdateEmployeeStatus(employeeIds: string[], status: st
  *                      ou Base64 en mode hors-ligne (commençant par "data:image/")
  */
 export async function saveEmployeePhoto(employeeId: string, photoUrl: string) {
+  await requirePermission('employees', 'print');
   try {
     const session = await getSafeSession();
     const operatorName = session?.user?.name || session?.user?.email || "Système";
@@ -681,6 +688,7 @@ export async function saveEmployeePhoto(employeeId: string, photoUrl: string) {
 }
 
 export async function updateEmployeeData(employeeId: string, dynamicData: any, appModified?: boolean) {
+  await requirePermission('employees', 'print');
   try {
     const oldEmployee = await prisma.employee.findUnique({
       where: { id: employeeId },
@@ -724,6 +732,7 @@ export async function updateEmployeeData(employeeId: string, dynamicData: any, a
 }
 
 export async function getDashboardStats() {
+  await requireUser();
   try {
     const [companiesCount, totalEmployees, printedCount, pendingPhotoCount] = await Promise.all([
       prisma.company.count(),
@@ -744,6 +753,7 @@ export async function getDashboardStats() {
 }
 
 export async function getCompanyDashboardStats(companyId: string) {
+  await requireUser();
   try {
     const [totalEmployees, printedCount, pendingPhotoCount, validatedPhotoCount, toVerifyCount] = await Promise.all([
       prisma.employee.count({ where: { companyId } }),
@@ -766,6 +776,7 @@ export async function getCompanyDashboardStats(companyId: string) {
 }
 
 export async function getDashboardRecentActivities(page: number = 1, limit: number = 10) {
+  await requireUser();
   try {
     const fetchLimit = page * limit;
 
@@ -843,6 +854,7 @@ export async function getDashboardRecentActivities(page: number = 1, limit: numb
 }
 
 export async function deleteEmployee(employeeId: string) {
+  await requirePermission('employees');
   try {
     const emp = await prisma.employee.findUnique({
       where: { id: employeeId },
@@ -877,6 +889,7 @@ export async function deleteEmployeesBulk({
   uniqueField: string;
   rows: any[];
 }) {
+  await requirePermission('employees');
   try {
     const company = await prisma.company.findUnique({
       where: { id: companyId },
@@ -947,6 +960,7 @@ export async function deleteEmployeesBulk({
 }
 
 export async function deleteEmployeesByIds(employeeIds: string[]) {
+  await requirePermission('employees');
   try {
     if (employeeIds.length === 0) {
       return { success: true, count: 0, skippedProtectedCount: 0, deletedEmployees: [] };
@@ -1020,6 +1034,7 @@ export async function purgeEmployees({
   uniqueField: string;
   rows: any[];
 }) {
+  await requirePermission('employees');
   try {
     const company = await prisma.company.findUnique({
       where: { id: companyId },
@@ -1087,6 +1102,7 @@ export async function purgeEmployees({
 }
 
 export async function restoreEmployees(employees: any[]) {
+  await requirePermission('employees');
   try {
     if (employees.length === 0) {
       return { success: true, count: 0 };
@@ -1329,6 +1345,7 @@ async function generateCardNumber(
  * Retourne les employés éligibles et les raisons d'inéligibilité.
  */
 export async function validatePrintEligibility(employeeIds: string[], templateType?: string) {
+  await requireUser();
   try {
     const fetchedEmployees = await prisma.employee.findMany({
       where: { id: { in: employeeIds } },
@@ -1409,6 +1426,7 @@ export async function confirmPrint(
   categoryId?: string,
   physicalTypeId?: string
 ) {
+  await requirePermission('employees', 'print');
   await assertNotFieldMode("L'impression");
   try {
     const session = await getSafeSession();
@@ -1540,6 +1558,7 @@ export async function requestReprint(
   cardNumberOption: 'KEEP' | 'GENERATE' | 'CUSTOM' = 'KEEP',
   customCardNumber?: string
 ) {
+  await requirePermission('employees', 'print');
   try {
     if (!reason || !reason.trim()) {
       throw new Error('Un motif de réimpression est obligatoire.');
@@ -1623,6 +1642,7 @@ export async function requestReprintBatch(
   cardNumberOption: 'KEEP' | 'GENERATE' | 'CUSTOM' = 'KEEP',
   customCardNumber?: string
 ) {
+  await requirePermission('employees', 'print');
   try {
     if (!employeeIds || employeeIds.length === 0) return { success: true, count: 0 };
     
@@ -1703,6 +1723,7 @@ export async function requestReprintBatch(
  * Bloque un badge (admin only).
  */
 export async function blockBadge(employeeId: string) {
+  await requirePermission('employees', 'print');
   try {
     const session = await getSafeSession();
     const user = session?.user as any;
@@ -1726,6 +1747,7 @@ export async function blockBadge(employeeId: string) {
  * Débloque un badge avec un motif obligatoire (admin only).
  */
 export async function unblockBadge(employeeId: string, reason: string) {
+  await requirePermission('employees', 'print');
   try {
     if (!reason || !reason.trim()) {
       throw new Error('Un motif de déblocage est obligatoire.');
@@ -1767,6 +1789,7 @@ export async function unblockBadge(employeeId: string, reason: string) {
  * Récupère l'historique d'impression d'un employé.
  */
 export async function getEmployeePrintHistory(employeeId: string) {
+  await requireUser();
   try {
     return await prisma.printJob.findMany({
       where: { employeeId },
@@ -1779,6 +1802,7 @@ export async function getEmployeePrintHistory(employeeId: string) {
 }
 
 export async function getEmployeesPhotos(employeeIds: string[]) {
+  await requireUser();
   try {
     const list = await prisma.employee.findMany({
       where: {
@@ -1802,6 +1826,7 @@ export async function getEmployeesPhotos(employeeIds: string[]) {
 }
 
 export async function ensureCardNumbers(employeeIds: string[], defaultTemplateType: string = 'BADGE') {
+  await requirePermission('employees', 'print');
   const employees = await prisma.employee.findMany({
     where: { id: { in: employeeIds }, cardNumber: null },
   });
@@ -1816,6 +1841,7 @@ export async function ensureCardNumbers(employeeIds: string[], defaultTemplateTy
   }
 }
 export async function assignCardNumbersForCategory(employeeIds: string[], categoryId?: string, templateType: string = 'BADGE') {
+  await requirePermission('employees', 'print');
   try {
     console.log(`[assignCardNumbersForCategory] called with ${employeeIds.length} ids, catId=${categoryId}, type=${templateType}`);
     
@@ -1901,6 +1927,7 @@ export async function assignCardNumbersForCategory(employeeIds: string[], catego
  * Nettoie et ré-séquence les éventuels numéros de cartes en double dans la base de données.
  */
 export async function fixDuplicateCardNumbers(companyId?: string) {
+  await requireAdmin();
   try {
     console.log(`[fixDuplicateCardNumbers] Checking database for duplicate card numbers...`);
     const employees = await prisma.employee.findMany({
