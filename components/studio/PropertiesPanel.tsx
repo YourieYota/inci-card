@@ -1133,6 +1133,15 @@ export default function PropertiesPanel({
                       <option value="pt">pt</option>
                     </select>
                   </div>
+                  <label className="flex items-center gap-1.5 mt-1.5 text-[11px] font-semibold text-neutral-500 dark:text-neutral-400 cursor-pointer" title="Le texte reste sur une ligne : la police est réduite automatiquement s'il dépasse la largeur du champ (la taille ci-dessus devient la taille maximale).">
+                    <input
+                      type="checkbox"
+                      checked={!!selectedElement.autoFitText}
+                      onChange={(e) => onUpdateElement({ ...selectedElement, autoFitText: e.target.checked })}
+                      className="accent-indigo-500"
+                    />
+                    Ajuster à la largeur
+                  </label>
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wide mb-1">Police</label>

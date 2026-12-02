@@ -10,6 +10,7 @@ import { useToast } from '@/components/ui/Toast';
 import { useConfirmDialog } from '@/components/ui/ConfirmDialog';
 import QRCode from 'react-qr-code';
 import IntaglioImage from '@/components/studio/IntaglioImage';
+import AutoFitText from '@/components/studio/AutoFitText';
 import BlendedImage from '@/components/studio/BlendedImage';
 
 import { extractCategoryFromDynamicData } from '@/lib/categoryUtils';
@@ -694,7 +695,8 @@ function CardRender({ emp, template, side, selectedCategoryName, selectedPhysica
     return (
       <>
         {el.type === 'text' && (
-          <div
+          <AutoFitText
+            fit={el.autoFitText}
             style={{
               width: '100%',
               height: '100%',
@@ -726,7 +728,7 @@ function CardRender({ emp, template, side, selectedCategoryName, selectedPhysica
               }
               return rawText;
             })()}
-          </div>
+          </AutoFitText>
         )}
 
         {el.type === 'image' && (

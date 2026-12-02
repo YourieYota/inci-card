@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Printer, X, User, QrCode, Loader2 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import IntaglioImage from '@/components/studio/IntaglioImage';
+import AutoFitText from '@/components/studio/AutoFitText';
 import { safeGetItem } from '@/lib/storage';
 import { formatDateFr } from '@/lib/formatDate';
 
@@ -301,7 +302,8 @@ export default function ReceiptClient({ employee, template, dbError, employeeId 
   const renderElementContent = (el: any): React.ReactNode => {
     if (el.type === 'text') {
       return (
-        <div
+        <AutoFitText
+            fit={el.autoFitText}
           style={{
             width: '100%',
             height: '100%',
@@ -332,7 +334,7 @@ export default function ReceiptClient({ employee, template, dbError, employeeId 
             }
             return rawText;
           })()}
-        </div>
+        </AutoFitText>
       );
     }
 

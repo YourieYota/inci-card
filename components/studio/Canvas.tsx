@@ -5,6 +5,7 @@ import { Rnd } from 'react-rnd';
 import { QrCode, User, Image as ImageIcon } from 'lucide-react';
 import IntaglioImage from './IntaglioImage';
 import BlendedImage from './BlendedImage';
+import AutoFitText from './AutoFitText';
 
 export interface StudioElement {
   id: string;
@@ -39,6 +40,7 @@ export interface StudioElement {
   verticalAlignment?: 'top' | 'middle' | 'bottom';
   lineHeight?: number;
   letterSpacing?: number;
+  autoFitText?: boolean; // one line, font shrinks below fontSize to fit the width
   qrValue?: string;
   opacity?: number; // range 0 to 1, default 1
   logoUrl?: string;
@@ -296,7 +298,8 @@ export default function Canvas({
     return (
       <>
         {el.type === 'text' && (
-          <div
+          <AutoFitText
+            fit={el.autoFitText}
             style={{
               width: '100%',
               maxWidth: '100%',
@@ -337,7 +340,7 @@ export default function Canvas({
                 </span>
               ) : rawText;
             })()}
-          </div>
+          </AutoFitText>
         )}
 
         {el.type === 'image' && (
