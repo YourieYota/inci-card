@@ -8,13 +8,13 @@ import { effectiveChildMode, type ChildMode } from './groupLayout';
 
 const SIZE_MODES: { value: ChildMode; label: string; help: { row: string; column: string } }[] = [
   { value: 'auto', label: 'Contenu', help: {
-    row: 'Prend juste la largeur de son contenu.',
+    row: "Prend juste la largeur de son contenu ; passe à la ligne suivante s'il ne tient pas sur la ligne.",
     column: 'Prend juste la taille de son contenu, sans hauteur minimale : les lignes se suivent sans espace vide.' } },
   { value: 'fill', label: 'Ligne entière', help: {
-    row: 'Occupe toute la largeur du groupe.',
+    row: 'Occupe toute la largeur du groupe : toujours seul sur sa ligne.',
     column: 'Occupe toute la largeur du groupe ; sa Hauteur sert de hauteur minimale.' } },
   { value: 'flex', label: 'Partager', help: {
-    row: 'Se partage la place restante de la ligne avec les autres éléments « Partager ».',
+    row: 'Prend la place restante de la ligne sans jamais passer à la ligne suivante : un texte trop long se coupe en plusieurs lignes, ou réduit sa police avec « Ajuster à la largeur ». Idéal pour la valeur après un libellé.',
     column: 'Se partage la hauteur restante du groupe avec les autres éléments « Partager ».' } },
   { value: 'fixed', label: 'Fixe', help: {
     row: 'Utilise exactement la Largeur et la Hauteur saisies.',

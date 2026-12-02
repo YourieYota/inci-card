@@ -843,7 +843,7 @@ function CardRender({ emp, template, side, selectedCategoryName, selectedPhysica
                   <div
                     style={{
                       position: 'relative',
-                      ...groupChildStyle(el, child, elements),
+                      ...groupChildStyle(el, child),
                       opacity: child.opacity !== undefined ? child.opacity : 1,
                       mixBlendMode: (child as any).blendMode || 'normal',
                     }}

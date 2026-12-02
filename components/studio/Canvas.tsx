@@ -469,7 +469,7 @@ export default function Canvas({
                         : 'hover:ring-1 hover:ring-indigo-300 dark:hover:ring-indigo-700 z-10'
                     }`}
                     style={{
-                      ...groupChildStyle(el, child, elements),
+                      ...groupChildStyle(el, child),
                     }}
                   >
                     {renderElementContent(child)}

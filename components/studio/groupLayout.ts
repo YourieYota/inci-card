@@ -44,7 +44,7 @@ export function groupContainerStyle(el: StudioElement, elements: StudioElement[]
   };
 }
 
-export function groupChildStyle(parent: StudioElement, child: StudioElement, elements: StudioElement[]): React.CSSProperties {
+export function groupChildStyle(parent: StudioElement, child: StudioElement): React.CSSProperties {
   const mode = effectiveChildMode(parent, child);
   const box = child.type === 'text' || child.type === 'group';
   const row = isRow(parent);
@@ -53,13 +53,18 @@ export function groupChildStyle(parent: StudioElement, child: StudioElement, ele
     : mode === 'fill' ? '100%'
     : mode === 'auto' ? 'auto'
     : row ? (box ? 'auto' : `${child.width}px`) : (box ? '100%' : `${child.width}px`);
-  // A shared item starts from its content width when the row wraps, otherwise it never breaks to the next line.
+  // Auto-fit text shrinks its font to the room it gets, so in a row it takes the space left on the
+  // line instead of its full one-line width (which would push it to the next line).
+  const fitsRoom = row && child.type === 'text' && !!child.autoFitText && (mode === 'flex' || mode === 'auto');
+  // "Partager" takes the room left on its line and never moves to the next one (a "label : value"
+  // row must stay together); only "Contenu"/"Fixe" items move down when they don't fit.
   const flex =
-    mode === 'flex' ? (groupWraps(parent, elements) ? '1 1 auto' : '1 1 0%')
+    fitsRoom || mode === 'flex' ? '1 1 0%'
     : mode === 'auto' ? '0 0 auto'
     : 'none';
   return {
     width,
+    minWidth: fitsRoom ? 0 : undefined,
     maxWidth: '100%',
     boxSizing: 'border-box',
     height: row && parent.flexWrap !== 'wrap' ? 'auto' : (box ? 'auto' : `${child.height}px`),
