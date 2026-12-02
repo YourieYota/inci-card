@@ -5,6 +5,7 @@ import { Printer, X, User, QrCode, Loader2 } from 'lucide-react';
 import QRCode from 'react-qr-code';
 import IntaglioImage from '@/components/studio/IntaglioImage';
 import AutoFitText from '@/components/studio/AutoFitText';
+import { groupContainerStyle, groupChildStyle, lineBreakStyle } from '@/components/studio/groupLayout';
 import { safeGetItem } from '@/lib/storage';
 import { formatDateFr } from '@/lib/formatDate';
 
@@ -442,23 +443,7 @@ export default function ReceiptClient({ employee, template, dbError, employeeId 
     if (el.type === 'group') {
       return (
         <div
-          style={{
-            display: 'flex',
-            flexDirection: el.flexDirection || 'column',
-            flexWrap: (el.flexWrap === 'wrap' || elements.some((c) => c.parentId === el.id && c.forceBreakAfter)) ? 'wrap' : 'nowrap',
-            gap: `${el.rowGap !== undefined ? el.rowGap : (el.gap !== undefined ? el.gap : 4)}px ${el.gap !== undefined ? el.gap : 4}px`,
-            padding: el.padding !== undefined ? `${el.padding}px` : '4px',
-            width: '100%',
-            height: '100%',
-            overflow: 'visible',
-            backgroundColor: el.color || 'transparent',
-            borderRadius: `${el.borderRadius || 0}px`,
-            borderWidth: el.borderWidth !== undefined ? `${el.borderWidth}px` : undefined,
-            borderColor: el.borderWidth !== undefined && el.borderWidth > 0 ? el.borderColor || '#000000' : undefined,
-            borderStyle: el.borderWidth !== undefined && el.borderWidth > 0 ? 'solid' : undefined,
-            alignItems: el.alignment === 'center' ? 'center' : el.alignment === 'right' ? 'flex-end' : 'flex-start',
-            justifyContent: el.verticalAlignment === 'middle' ? 'center' : el.verticalAlignment === 'bottom' ? 'flex-end' : 'flex-start',
-          }}
+          style={groupContainerStyle(el, elements)}
           className="relative"
         >
           {elements
@@ -468,15 +453,7 @@ export default function ReceiptClient({ employee, template, dbError, employeeId 
                 <div
                   style={{
                     position: 'relative',
-                    width: child.childFlexMode === 'fixed' ? `${child.width}px` : (child.childFlexMode === 'fill' ? '100%' : (child.childFlexMode === 'auto' ? 'auto' : (el.flexDirection === 'row' ? (child.type === 'text' || child.type === 'group' ? 'auto' : `${child.width}px`) : (child.type === 'text' || child.type === 'group' ? '100%' : `${child.width}px`)))),
-                    maxWidth: '100%',
-                    boxSizing: 'border-box',
-                    height: el.flexDirection === 'row' && el.flexWrap !== 'wrap' ? 'auto' : (child.type === 'text' || child.type === 'group' ? 'auto' : `${child.height}px`),
-                    minHeight: (child.type === 'text' && child.childFlexMode !== 'auto') ? `${child.height}px` : undefined,
-                    flex: child.childFlexMode === 'flex' ? '1 1 0%' : (child.childFlexMode === 'auto' ? '0 0 auto' : (child.childFlexMode === 'fixed' || child.childFlexMode === 'fill' ? 'none' : ((el.flexDirection === 'row' && (child.type === 'text' || child.type === 'group')) ? '1 1 0%' : '0 0 auto'))),
-                    marginBottom: (child as any).marginBottom ? `${(child as any).marginBottom}px` : undefined,
-                    marginTop: (child as any).marginTop ? `${(child as any).marginTop}px` : undefined,
-                    transform: `translate(${(child as any).offsetX || 0}px, ${(child as any).offsetY || 0}px)`,
+                    ...groupChildStyle(el, child, elements),
                     opacity: child.opacity !== undefined ? child.opacity : 1,
                     mixBlendMode: (child as any).blendMode || 'normal',
                   }}
@@ -484,7 +461,7 @@ export default function ReceiptClient({ employee, template, dbError, employeeId 
                   {renderElementContent(child)}
                 </div>
                 {child.forceBreakAfter && el.flexDirection === 'row' && (
-                  <div style={{ flexBasis: '100%', height: 0, margin: 0, padding: 0, marginBottom: `-${el.rowGap !== undefined ? el.rowGap : (el.gap !== undefined ? el.gap : 4)}px` }} />
+                  <div style={lineBreakStyle(el)} />
                 )}
               </React.Fragment>
             ))}

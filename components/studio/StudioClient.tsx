@@ -5,6 +5,7 @@ import { Company } from '@prisma/client';
 import { Save, Plus, ArrowLeft, Loader2, CheckCircle, AlertCircle, RefreshCw, ZoomIn, Copy } from 'lucide-react';
 import Link from 'next/link';
 import Canvas, { StudioElement } from './Canvas';
+import { moveInGroup } from './groupLayout';
 import Toolbar from './Toolbar';
 import PropertiesPanel from './PropertiesPanel';
 import { getTemplate, saveTemplate, createCompany, getCompanyFields } from '@/app/actions/templates';
@@ -1234,10 +1235,14 @@ export default function StudioClient({
     const idx = elements.findIndex((el) => el.id === selectedElementId);
     if (idx === -1) return;
 
-    const newElements = [...elements];
+    let newElements = [...elements];
     const element = newElements[idx];
 
-    if (direction === 'up') {
+    if (element.parentId) {
+      const moved = moveInGroup(elements, element.id, direction);
+      if (!moved) return;
+      newElements = moved;
+    } else if (direction === 'up') {
       if (idx === elements.length - 1) return;
       newElements[idx] = newElements[idx + 1];
       newElements[idx + 1] = element;
@@ -1733,6 +1738,7 @@ export default function StudioClient({
               suggestedFields={dynamicFields}
               formats={formats}
               onMoveElement={handleMoveElement}
+              parentGroup={elements.find(e => e.id === selectedElement?.parentId)}
               availableGroups={elements.filter(e => e.type === 'group').map((e, i) => ({ id: e.id, name: `Groupe ${i + 1}` }))}
               onUpdateGroupChildren={(groupId, childFlexMode) => {
                 const updatedElements = elements.map((el) => {

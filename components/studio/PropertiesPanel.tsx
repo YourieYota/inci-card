@@ -4,6 +4,22 @@ import React, { useRef, useState, useEffect } from 'react';
 import { Trash2, AlignLeft, AlignCenter, AlignRight, Bold, Italic, Upload, Type, ChevronUp, ChevronDown, ChevronsUp, ChevronsDown, Sparkles, Loader2, RotateCcw } from 'lucide-react';
 // Dynamic import used inside handleRemoveBackground to avoid Turbopack bundling issues
 import { StudioElement } from './Canvas';
+import { effectiveChildMode, type ChildMode } from './groupLayout';
+
+const SIZE_MODES: { value: ChildMode; label: string; help: { row: string; column: string } }[] = [
+  { value: 'auto', label: 'Contenu', help: {
+    row: 'Prend juste la largeur de son contenu.',
+    column: 'Prend juste la taille de son contenu, sans hauteur minimale : les lignes se suivent sans espace vide.' } },
+  { value: 'fill', label: 'Ligne entière', help: {
+    row: 'Occupe toute la largeur du groupe.',
+    column: 'Occupe toute la largeur du groupe ; sa Hauteur sert de hauteur minimale.' } },
+  { value: 'flex', label: 'Partager', help: {
+    row: 'Se partage la place restante de la ligne avec les autres éléments « Partager ».',
+    column: 'Se partage la hauteur restante du groupe avec les autres éléments « Partager ».' } },
+  { value: 'fixed', label: 'Fixe', help: {
+    row: 'Utilise exactement la Largeur et la Hauteur saisies.',
+    column: 'Utilise exactement la Largeur et la Hauteur saisies.' } },
+];
 import { useToast } from '@/components/ui/Toast';
 
 interface PropertiesPanelProps {
@@ -22,6 +38,7 @@ interface PropertiesPanelProps {
   suggestedFields?: string[];
   formats: any[];
   onMoveElement?: (direction: 'front' | 'back' | 'up' | 'down') => void;
+  parentGroup?: StudioElement; // group containing the selected element, if any
   availableGroups?: { id: string; name: string }[];
   onUpdateGroupChildren?: (groupId: string, childFlexMode: string) => void;
   onResetGroupOffsets?: (groupId: string) => void;
@@ -110,6 +127,7 @@ export default function PropertiesPanel({
   suggestedFields = [],
   formats = [],
   onMoveElement,
+  parentGroup,
   availableGroups = [],
   onUpdateGroupChildren,
   onResetGroupOffsets,
@@ -330,23 +348,18 @@ export default function PropertiesPanel({
             )}
           </div>
 
-          {selectedElement.parentId && (
+          {selectedElement.parentId && parentGroup && (
             <div>
               <label className="block text-[11px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wide mb-1.5">
                 Taille dans le groupe
               </label>
               <div className="flex rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-sm">
-                {[
-                  { value: 'auto', label: 'Ajuster' },
-                  { value: 'fill', label: '100%' },
-                  { value: 'flex', label: 'Partager' },
-                  { value: 'fixed', label: 'Taille fixe' }
-                ].map((mode) => (
+                {SIZE_MODES.map((mode) => (
                   <button
                     key={mode.value}
-                    onClick={() => onUpdateElement({ ...selectedElement, childFlexMode: mode.value as any })}
+                    onClick={() => onUpdateElement({ ...selectedElement, childFlexMode: mode.value })}
                     className={`flex-1 py-1.5 text-[11px] font-semibold flex justify-center items-center border-r last:border-r-0 border-neutral-200 dark:border-neutral-800 ${
-                      (selectedElement.childFlexMode || 'fill') === mode.value
+                      effectiveChildMode(parentGroup, selectedElement) === mode.value
                         ? 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-400'
                         : 'bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-700'
                     }`}
@@ -355,7 +368,11 @@ export default function PropertiesPanel({
                   </button>
                 ))}
               </div>
+              <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-1.5 leading-tight">
+                {SIZE_MODES.find(m => m.value === effectiveChildMode(parentGroup, selectedElement))?.help[parentGroup.flexDirection === 'row' ? 'row' : 'column']}
+              </p>
 
+              {parentGroup.flexDirection === 'row' && (
               <div className="flex items-center justify-between bg-neutral-50 dark:bg-neutral-900/50 p-2.5 rounded-xl border border-neutral-200 dark:border-neutral-800 mt-2">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide cursor-pointer flex-1" htmlFor="force-break-toggle">
                   Saut de ligne après
@@ -371,6 +388,7 @@ export default function PropertiesPanel({
                   <div className="w-9 h-5 bg-neutral-200 peer-focus:outline-none rounded-full peer dark:bg-neutral-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-neutral-600 peer-checked:bg-indigo-500"></div>
                 </label>
               </div>
+              )}
             </div>
           )}
 
@@ -441,14 +459,14 @@ export default function PropertiesPanel({
           {onMoveElement && (
             <div className="border-t border-neutral-100 dark:border-neutral-800 pt-4">
               <label className="block text-[11px] font-bold text-neutral-400 dark:text-neutral-500 uppercase tracking-wide mb-1.5">
-                Ordre du calque
+                {selectedElement.parentId ? 'Ordre dans le groupe' : 'Ordre du calque'}
               </label>
               <div className="flex border border-neutral-200 dark:border-neutral-800 rounded-xl overflow-hidden bg-neutral-50 dark:bg-neutral-900 p-0.5 shadow-sm">
                 <button
                   type="button"
                   onClick={() => onMoveElement('front')}
                   className="flex-1 py-2 flex justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-                  title="Placer tout devant (Premier plan)"
+                  title={selectedElement.parentId ? 'Mettre en premier dans le groupe' : 'Placer tout devant (Premier plan)'}
                 >
                   <ChevronsUp className="w-4 h-4" />
                 </button>
@@ -456,7 +474,7 @@ export default function PropertiesPanel({
                   type="button"
                   onClick={() => onMoveElement('up')}
                   className="flex-1 py-2 flex justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-                  title="Avancer d'un niveau"
+                  title={selectedElement.parentId ? "Remonter d'une place dans le groupe" : "Avancer d'un niveau"}
                 >
                   <ChevronUp className="w-4 h-4" />
                 </button>
@@ -464,7 +482,7 @@ export default function PropertiesPanel({
                   type="button"
                   onClick={() => onMoveElement('down')}
                   className="flex-1 py-2 flex justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-                  title="Reculer d'un niveau"
+                  title={selectedElement.parentId ? "Descendre d'une place dans le groupe" : "Reculer d'un niveau"}
                 >
                   <ChevronDown className="w-4 h-4" />
                 </button>
@@ -472,7 +490,7 @@ export default function PropertiesPanel({
                   type="button"
                   onClick={() => onMoveElement('back')}
                   className="flex-1 py-2 flex justify-center hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-500 hover:text-indigo-600 dark:hover:text-indigo-400 transition"
-                  title="Placer tout derrière (Arrière-plan)"
+                  title={selectedElement.parentId ? 'Mettre en dernier dans le groupe' : 'Placer tout derrière (Arrière-plan)'}
                 >
                   <ChevronsDown className="w-4 h-4" />
                 </button>
@@ -934,6 +952,7 @@ export default function PropertiesPanel({
                   ))}
                 </div>
               </div>
+              {selectedElement.flexDirection === 'row' && (
               <div className="flex items-center justify-between bg-neutral-50 dark:bg-neutral-900/50 p-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
                 <label className="text-[11px] font-bold text-neutral-600 dark:text-neutral-400 uppercase tracking-wide cursor-pointer flex-1" htmlFor="wrap-toggle">
                   Retour à la ligne (Wrap)
@@ -949,6 +968,7 @@ export default function PropertiesPanel({
                   <div className="w-9 h-5 bg-neutral-200 peer-focus:outline-none rounded-full peer dark:bg-neutral-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-neutral-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all dark:border-neutral-600 peer-checked:bg-indigo-500"></div>
                 </label>
               </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <div>
@@ -1019,12 +1039,7 @@ export default function PropertiesPanel({
                   Taille par défaut des enfants
                 </label>
                 <div className="flex rounded-lg overflow-hidden border border-neutral-200 dark:border-neutral-800 shadow-sm">
-                  {[
-                    { value: 'auto', label: 'Ajuster' },
-                    { value: 'fill', label: '100%' },
-                    { value: 'flex', label: 'Partager' },
-                    { value: 'fixed', label: 'Fixe' }
-                  ].map((mode) => (
+                  {SIZE_MODES.map((mode) => (
                     <button
                       key={mode.value}
                       onClick={() => onUpdateGroupChildren(selectedElement.id, mode.value)}
@@ -1035,7 +1050,7 @@ export default function PropertiesPanel({
                   ))}
                 </div>
                 <p className="text-[10px] text-neutral-400 dark:text-neutral-500 mt-1.5 leading-tight">
-                  Cliquez sur "Ajuster" pour coller les textes les uns aux autres sans espaces inutiles.
+                  Applique ce mode à tous les éléments du groupe. « Contenu » colle les textes les uns aux autres sans espace vide.
                 </p>
 
                 {onResetGroupOffsets && (
