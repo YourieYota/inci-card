@@ -3,6 +3,7 @@ import { requirePermission, requireUser } from '@/lib/authz';
 import { revalidatePath } from 'next/cache';
 
 import { prisma } from '@/lib/prisma';
+import type { Prisma } from '@prisma/client';
 import { assertNotFieldMode } from '@/lib/fieldMode';
 
 
@@ -486,6 +487,59 @@ export async function getCompanyFieldUsage(companyId: string): Promise<CompanyFi
   }
 }
 
+// Chunked transactions: atomic per chunk without holding one huge transaction on large companies
+async function saveDynamicData(updates: { id: string; dynamicData: Prisma.InputJsonObject }[]) {
+  const now = new Date();
+  for (let i = 0; i < updates.length; i += 200) {
+    await prisma.$transaction(
+      updates.slice(i, i + 200).map((u) =>
+        prisma.employee.update({ where: { id: u.id }, data: { dynamicData: u.dynamicData, updatedAt: now } })
+      )
+    );
+  }
+}
+
+/** Adds a column to every unlocked employee of the company (printed badges are left as they are). */
+export async function addCompanyField(companyId: string, fieldKey: string, defaultValue = '') {
+  await requirePermission('companies_manage');
+  await assertNotFieldMode("L'ajout d'un champ");
+
+  const key = (fieldKey || '').trim();
+  if (!key || key.length > 100 || key.startsWith('_') || /[{}]/.test(key)) {
+    throw new Error('Nom de champ invalide (1 à 100 caractères, sans accolades ni « _ » au début).');
+  }
+  const value = String(defaultValue ?? '').trim().slice(0, 500);
+
+  const company = await prisma.company.findUnique({ where: { id: companyId }, select: { isLocked: true } });
+  if (!company) throw new Error('Entreprise introuvable');
+  if (company.isLocked) throw new Error("L'entreprise est verrouillée. Impossible d'ajouter un champ.");
+
+  const existing = (await getCompanyFieldUsage(companyId)).find((f) => normalizeFieldKey(f.key) === normalizeFieldKey(key));
+  if (existing) throw new Error(`Le champ « ${existing.key} » existe déjà.`);
+
+  try {
+    const employees = await prisma.employee.findMany({
+      where: { companyId },
+      select: { id: true, dynamicData: true, isLocked: true },
+    });
+    const updates = employees
+      .filter((emp) => !emp.isLocked)
+      .map((emp) => {
+        const data = emp.dynamicData && typeof emp.dynamicData === 'object' && !Array.isArray(emp.dynamicData)
+          ? (emp.dynamicData as Prisma.InputJsonObject)
+          : {};
+        return { id: emp.id, dynamicData: { ...data, [key]: value } };
+      });
+
+    await saveDynamicData(updates);
+    revalidatePath('/dashboard', 'layout');
+    return { success: true, updated: updates.length, skippedLocked: employees.length - updates.length };
+  } catch (error) {
+    console.warn('Error adding company field:', error);
+    throw new Error("Impossible d'ajouter le champ");
+  }
+}
+
 export async function removeCompanyField(companyId: string, fieldKey: string) {
   await requirePermission('companies_manage');
   await assertNotFieldMode('La suppression d\'un champ');
@@ -520,16 +574,7 @@ export async function removeCompanyField(companyId: string, fieldKey: string) {
       return [{ id: emp.id, dynamicData: next }];
     });
 
-    // Chunked transactions: atomic per chunk without holding one huge transaction on large companies
-    const now = new Date();
-    for (let i = 0; i < updates.length; i += 200) {
-      await prisma.$transaction(
-        updates.slice(i, i + 200).map((u) =>
-          prisma.employee.update({ where: { id: u.id }, data: { dynamicData: u.dynamicData, updatedAt: now } })
-        )
-      );
-    }
-
+    await saveDynamicData(updates);
     revalidatePath('/dashboard', 'layout');
     return { success: true, updated: updates.length, skippedLocked: usage.lockedCount };
   } catch (error) {
